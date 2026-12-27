@@ -232,6 +232,20 @@ input{background:#061a10;color:#7dff9a;border:3px ridge #6d716a}
 #lobby .rooms .on{border-color:#ffc22e;color:#ffd777;box-shadow:0 0 16px #ffae00}
 #lobby .play{width:100%;padding:20px;font:900 30px Georgia,serif;letter-spacing:2px;background:repeating-linear-gradient(135deg,#f0a500 0 14px,#1d1710 14px 28px) top/100% 9px no-repeat,linear-gradient(#a5522a,#5c2614);border:4px ridge #c59a62}
 #sheet{position:fixed;inset:auto 0 0;z-index:6;max-width:520px;margin:auto;max-height:70%;overflow:auto;background:#1b1612;border-top:6px ridge #8a7a62;border-radius:18px 18px 0 0;padding:14px}
+.deck figure{perspective:600px}.deal figure{animation:flip .7s backwards}.deal figure:nth-child(2){animation-delay:.1s}.deal figure:nth-child(3){animation-delay:.2s}.deal figure:nth-child(4){animation-delay:.3s}.deal figure:nth-child(5){animation-delay:.4s}.deal figure:nth-child(6){animation-delay:.5s}
+@keyframes flip{from{transform:rotateY(90deg);opacity:0}}
+.deck img,.door{animation:zoom 7s ease-in-out infinite alternate}@keyframes zoom{to{transform:scale(1.05);filter:brightness(1.15)}}
+.spin,.pulse,.swing,.float,.blink{transform-box:fill-box;transform-origin:center}
+.spin{animation:spin 4s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.pulse{animation:pulse 1s infinite}@keyframes pulse{30%{transform:scale(1.18)}}
+.swing{transform-origin:top;animation:swing 2s ease-in-out infinite alternate}@keyframes swing{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
+.float{animation:float 2s ease-in-out infinite alternate}@keyframes float{to{transform:translateY(-8px)}}
+.blink{animation:blink 3s infinite}@keyframes blink{46%,54%{transform:scaleY(1)}50%{transform:scaleY(.1)}}
+.line{stroke-dasharray:200;animation:dash 2s linear infinite}@keyframes dash{from{stroke-dashoffset:200}to{stroke-dashoffset:-200}}
+.ember{position:fixed;bottom:-8px;width:4px;height:4px;border-radius:50%;background:#ffae3b;box-shadow:0 0 8px #f60;pointer-events:none;z-index:9;animation:up linear infinite}@keyframes up{to{transform:translate(40px,-105vh);opacity:0}}
+.alarm{position:fixed;inset:0;pointer-events:none;z-index:8;animation:alarm 1.6s forwards}@keyframes alarm{0%,40%,80%{box-shadow:inset 0 0 90px 30px #f00c}20%,60%,100%{box-shadow:none}}
+main.shake{animation:shake .5s 3}@keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+#lobby .ic svg{display:block;width:34px;height:34px;margin:auto}
 </style></head><body><main><div id="top"></div><button id="mic" hidden>🎤 Ovozni yoqish</button><div id="log"></div>
 <div id="chat" hidden><input id="text" maxlength="200" placeholder="Xabar yozing"><button id="go">Yuborish</button></div>
 <div id="list"></div></main><script>
@@ -322,6 +336,22 @@ var q=p.open.filter(function(x){return x.indexOf('Kasb: ')===0})[0];q=q&&q.slice
 if(S.phase==='vote'&&me.in&&p.in&&i!==S.me&&!S.voted)btn(p.name+' chiqsin',function(){send({t:'vote',to:i})},'list')});
 if(S.phase==='end')btn('Yana o‘ynash',function(){ws.onclose=null;ws.close();S=null;home()})}
 $('go').onclick=function(){if($('text').value.trim()){send({t:'chat',text:$('text').value});$('text').value=''}};
+var SCENE={
+Yosh:'<circle class="float" cx="60" cy="62" r="18" fill="#e8b58a"/><path d="M30 122Q34 84 60 84T90 122Z" fill="#5a7a8a"/>',
+'Sog‘liq':'<path class="pulse" d="M60 100C20 74 34 42 60 62C86 42 100 74 60 100Z" fill="#e0453a"/><path class="line" d="M14 114H42L50 100L62 126L72 114H106" fill="none" stroke="#7dff9a" stroke-width="3"/>',
+Hobbi:'<g class="spin"><path d="M60 46L69 70L94 80L69 90L60 114L51 90L26 80L51 70Z" fill="#7dff9a"/></g><circle class="float" cx="88" cy="52" r="6" fill="#ffd45a"/><circle class="float" cx="32" cy="108" r="4" fill="#ffd45a"/>',
+Fobiya:'<g class="blink"><path d="M18 80Q60 34 102 80Q60 126 18 80Z" fill="#e8e0d0"/><circle class="pulse" cx="60" cy="80" r="17" fill="#8a4fd0"/><circle cx="60" cy="80" r="7" fill="#000"/></g>',
+Bagaj:'<path class="float" d="M36 62Q60 26 84 62Z" fill="#ffd45a"/><rect x="28" y="66" width="64" height="48" rx="4" fill="#8a5a2a" stroke="#000" stroke-width="3"/><path d="M28 66L92 114M92 66L28 114" stroke="#4a2e14" stroke-width="5"/>'};
+function art(k,v){if(k==='Kasb'&&ART[v])return '<img src="/img/'+ART[v]+'" alt="">';
+var sc=SCENE[k]||'<g class="swing"><path d="M60 30V60" stroke="#999" stroke-width="3"/><circle cx="60" cy="74" r="16" fill="#ffd45a"/></g><path d="M26 126Q60 70 94 126Z" fill="#4d5d3a"/>';
+return '<svg viewBox="0 0 120 160"><rect x="2" y="2" width="116" height="156" rx="8" fill="#111815" stroke="'+COL[k]+'" stroke-width="3"/>'+sc+'<path class="line" d="M12 142H108" stroke="'+COL[k]+'" stroke-width="4"/></svg>'}
+function ico(d,c){return '<svg class="'+c+'" viewBox="0 0 24 24" fill="none" stroke="#ffd777" stroke-width="2" stroke-linejoin="round"><path d="'+d+'"/></svg>'}
+var ICONS={Reyting:['M7 3h10v6a5 5 0 01-10 0zM12 14v5M8 21h8M7 5H3q0 5 5 5M17 5h4q0 5-5 5','float'],'Do‘kon':['M3 4h3l2 12h11l2-9H7M9 20h1M17 20h1','swing'],Qoidalar:['M6 3h12v18H6zM9 8h6M9 12h6M9 16h4','float'],'Do‘st':['M9 11a4 4 0 100-8 4 4 0 000 8zM2 21q1-7 7-7t7 7M19 7v8M15 11h8','pulse'],Bonus:['M4 10h16v11H4zM3 7h18v3H3zM12 7v14M12 7Q5 1 8 7M12 7q7-6 4 0','pulse']};
+function icon(p,emoji,label,fn){var b=add(p,'ic','',fn),i=ICONS[label];b.innerHTML=ico(i[0],i[1]);add(b,'','').innerHTML='<small>'+label+'</small>'}
+for(var n=0;n<18;n++){var em=add(document.body,'ember');em.style.left=Math.random()*100+'%';em.style.animationDuration=4+Math.random()*6+'s';em.style.animationDelay=-Math.random()*8+'s'}
+var drawBase=draw,last='';
+draw=function(){drawBase();var key=S.phase+S.round,fresh=key!==last;last=key;var g=document.querySelector('.deck');if(g&&fresh&&S.phase==='open')g.classList.add('deal');
+if(fresh&&(S.phase==='result'||S.phase==='vote')){var a=add(document.body,'alarm');setTimeout(function(){a.remove()},1700);var m=document.querySelector('main');m.classList.add('shake');setTimeout(function(){m.classList.remove('shake')},1600)}};
 home();
 </script></body></html>`;
 
