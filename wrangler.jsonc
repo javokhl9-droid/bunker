@@ -1,6 +1,6 @@
 {
   "name": "bunker",
-  "main": "gemini-code-1798412424581.js",
+  "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Rooms" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Rooms"] }]
