@@ -143,7 +143,7 @@ export class Rooms {
     const step = () => {
       if (!queue.length) { g.phase = 'talk'; g.turn = null; return this.timer(g, +g.event.split('|')[1], () => this.vote(g)); }
       g.turn = queue.shift();
-      this.timer(g, 25, step);
+      this.timer(g, g.p[g.turn].bot ? 3 : 25, step);
     };
     step();
   }
