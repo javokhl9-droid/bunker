@@ -79,12 +79,12 @@ export class Rooms {
       else if ((await bank(this.env, { op: 'get', ...user })).coins < FEE) error = 'Konserva yetmaydi';
     }
     if (error) { ws.send(JSON.stringify({ t: 'error', text: error })); ws.close(); }
-    else this.join(ws, n, (user?.name || url.searchParams.get('name') || 'O‘yinchi').slice(0, 20), user?.id);
+    else this.join(ws, n, (user?.name || url.searchParams.get('name') || 'O‘yinchi').slice(0, 20), user?.id, user?.photo_url);
     return new Response(null, { status: 101, webSocket: client });
   }
-  join(ws, n, name, uid) {
+  join(ws, n, name, uid, img) {
     const g = this.waiting || (this.waiting = { n, p: [], phase: 'wait', round: 0, places: n / 2 });
-    const me = { uid, id: crypto.randomUUID(), ws, name, in: true, open: [], cards: {} };
+    const me = { uid, img, id: crypto.randomUUID(), ws, name, in: true, open: [], cards: {} };
     g.p.push(me);
     ws.addEventListener('message', e => { try { this.onMsg(g, me, JSON.parse(e.data)); } catch (err) {} });
     const leave = () => {
@@ -106,7 +106,7 @@ export class Rooms {
       t: 'state', event: g.event, special: me.special, used: me.used, armed: me.armed === g.round, phase: g.phase, n: g.n, places: g.places, ofat: g.ofat, round: g.round, turn: g.turn, me: i,
       left: g.end ? Math.max(0, Math.round((g.end - Date.now()) / 1000)) : 0,
       cards: me.cards, opened: me.open, voted: me.vote !== undefined, out: g.out,
-      players: g.p.map(p => ({ name: p.name, in: p.in, open: p.open.map(k => k + ': ' + p.cards[k]) }))
+      players: g.p.map(p => ({ name: p.name, img: p.img, in: p.in, open: p.open.map(k => k + ': ' + p.cards[k]) }))
     }));
   }
   timer(g, sec, next) {
@@ -255,6 +255,17 @@ h2{background:none;border:0;font-family:Georgia,serif;letter-spacing:1px}
 .bar{height:6px;background:#0006;border-radius:3px;margin:8px 0}.bar i{display:block;height:100%;background:linear-gradient(90deg,#f09a00,#ffe08a);border-radius:3px;transition:width .6s}
 .slots{display:grid;grid-template-columns:repeat(5,1fr);gap:10px 6px;text-align:center;font-size:11px}.slot b{display:grid;place-items:center;aspect-ratio:1;border-radius:50%;border:2px dashed #fff3;font-size:20px;margin-bottom:3px}
 .slot{overflow:hidden;white-space:nowrap}.slot.on b{border:2px solid #ffd45a;background:radial-gradient(#8a5a2a,#2a1d17);animation:pop .5s}@keyframes pop{from{transform:scale(0)}}
+button,#lobby button{background:#141a17d9;color:#efe6d2;text-shadow:none;border:1px solid #ffffff26;border-radius:14px;box-shadow:0 4px 14px #0007}
+#lobby .ic svg{stroke:#e8b866}#lobby .rooms button{font:700 22px Georgia,serif}#lobby .rooms .on{border:2px solid #e8a33d;color:#ffd28a;box-shadow:0 0 12px #e8a33d66}
+#lobby .play{background:linear-gradient(#b4532a,#6e2a15);color:#ffeccc;border:1px solid #ffb27a66;border-radius:16px;font-size:26px}
+#tb{position:fixed;inset:0;z-index:4;max-width:520px;margin:auto;display:flex;flex-direction:column;background:linear-gradient(#070a09b3,#070a09e6),url(/img/hall?v=2) center/cover #0b0f0d;padding:8px 8px calc(8px + env(safe-area-inset-bottom));box-sizing:border-box;font-size:13px}
+#tb button{margin:0;padding:9px;font-size:13px}.hd{display:flex;justify-content:space-between;align-items:center}.hd b{font:700 20px Georgia,serif;display:block}.tm{width:48px;height:48px;border-radius:50%;border:2px solid #e8a33d;display:grid;place-items:center;font:700 18px system-ui;background:#000a}
+.area{position:relative;flex:1;min-height:250px}.tbl{position:absolute;left:21%;right:21%;top:22%;bottom:22%;border-radius:50%;border:7px solid #4a4f4b;outline:3px dashed #c98a2a;background:radial-gradient(#3a443d,#161c19);box-shadow:0 14px 30px #000c,inset 0 0 30px #000;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:8px;overflow:hidden}
+.st{position:absolute;transform:translate(-50%,-50%);width:66px;text-align:center}.av{width:52px;height:52px;margin:auto;border-radius:50%;border:3px solid #8b8f86;background:center/cover #2a1d17;box-shadow:0 4px 10px #000}.st span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#000b;border-radius:9px;font-size:11px;padding:1px 4px}
+.st.me .av{border-color:#eee}.st.now .av{border-color:#ffb02e;box-shadow:0 0 16px #ffb02e}.st.dead .av{filter:grayscale(1) brightness(.4)}.st em{position:absolute;top:0;right:4px;background:#e8a33d;color:#000;border-radius:9px;padding:0 5px;font:700 10px/16px system-ui}
+.hand{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}#tb .hand button{padding:3px;font-size:9px;line-height:1.2;overflow:hidden}.hand img,.hand svg{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:7px;display:block}#tb .hand .can{border:2px solid #7dff9a}.hand .off{opacity:.75}
+#tb #log{max-height:54px;font-size:12px}#tb #log .c{margin:2px 0;padding:2px 8px;border-width:0}#tb #chat{display:flex;gap:6px}#tb #chat[hidden]{display:none}#tb #chat input{margin:0;padding:8px}#tb #go{width:auto}
+.acts{display:flex;gap:6px;margin:5px 0}
 </style></head><body><main><div id="top"></div><button id="mic" hidden>🎤 Ovozni yoqish</button><div id="log"></div>
 <div id="chat" hidden><input id="text" maxlength="200" placeholder="Xabar yozing"><button id="go">Yuborish</button></div>
 <div id="list"></div></main><script>
@@ -301,7 +312,7 @@ var bal=add(h,'bal');add(bal,'','').innerHTML='<b><span id="coins">…</span> �
 var mid=add(L,'row'),l=add(mid,'side'),r=add(mid,'side');
 icon(l,'🏆','Reyting',rating);icon(l,'🛒','Do‘kon',shop);icon(l,'📜','Qoidalar',rules);icon(r,'👥','Do‘st',invite);icon(r,'🎁','Bonus',bonus);
 var low=add(L,'low'),rs=add(low,'rooms');
-[[6,'👥'],[8,'⚠️'],[10,'☢']].forEach(function(p){var b=add(rs,p[0]===room?'on':'',p[1],function(){room=p[0];[].forEach.call(rs.children,function(x){x.className=x===b?'on':''})});var t=document.createElement('small');t.textContent=p[0]+' kishilik';b.appendChild(t)});
+[[6,'6'],[8,'8'],[10,'10']].forEach(function(p){var b=add(rs,p[0]===room?'on':'',p[1],function(){room=p[0];[].forEach.call(rs.children,function(x){x.className=x===b?'on':''})});var t=document.createElement('small');t.textContent='kishilik';b.appendChild(t)});
 add(low,'play','O‘YNASH',function(){closeUI();join(room)});wallet()}
 function api(extra){return fetch('/me',{method:'POST',body:JSON.stringify(Object.assign({init:tg?tg.initData:''},extra))}).then(function(r){return r.json()})}
 var sdk;
@@ -373,6 +384,29 @@ var artBase=art;art=function(k,v){if(k==='Kasb'&&!ART[v]){var n=0;for(var i=0;i<
 var drawArt=draw;draw=function(){drawArt();
 [].forEach.call(document.querySelectorAll('#wr .slot.on b'),function(b,i){b.textContent='';b.style.background='url('+face(i)+') center/cover'});
 [].forEach.call(document.querySelectorAll('#list .th'),function(t,i){if(t.textContent==='❔')t.innerHTML='<img src="'+face(i)+'" alt="">'})};
+function restore(){var t=$('tb');if(!t)return;var m=document.querySelector('main');['mic','log','chat'].forEach(function(i){m.insertBefore($(i),$('list'))});t.remove();var s=$('sheet');if(s)s.remove()}
+var homeT=home;home=function(){restore();homeT()};
+var joinT=join;join=function(n){joinT(n);ws.addEventListener('close',restore)};
+function pic(p,i){return 'url('+JSON.stringify(p.img||face(i))+')'}
+function info(i){var p=S.players[i],d=sheet(p.name),a=add(d,'av');a.style.backgroundImage=pic(p,i);if(!p.open.length)add(d,'c','Hali karta ochmagan');p.open.forEach(function(x){add(d,'c',x)});
+if(S.phase==='vote'&&S.players[S.me].in&&p.in&&i!==S.me&&!S.voted)add(d,'',p.name+' chiqsin',function(){send({t:'vote',to:i});d.remove()})}
+var drawT=draw,seenKey='';
+draw=function(){if(S.phase==='wait'){restore();return drawT()}
+var w=$('wr');if(w)w.remove();clearInterval(clock);$('top').innerHTML='';$('list').innerHTML='';
+var key=S.phase+S.round+'-'+S.turn,fresh=key!==seenKey;seenKey=key;if(fresh&&$('sheet'))$('sheet').remove();
+var t=$('tb'),me=S.players[S.me];if(!t){t=add(document.body,'');t.id='tb';var hd=add(t,'hd');hd.id='hd';add(t,'area').id='area';var f=add(t,'');f.id='ft';t.appendChild($('log'));t.appendChild($('chat'));var ac=add(t,'acts');ac.id='acts';t.appendChild(add(t,'hand'));t.lastChild.id='hand'}
+$('mic').hidden=false;setMic();
+var h=$('hd');h.innerHTML='';var l=add(h,'');add(l,'').innerHTML='<b>'+S.round+'-raund</b>';add(l,'',S.event?S.event.split('|')[0]:'');var tm=add(h,'tm',S.left||'–');if(S.left){var left=S.left;clock=setInterval(function(){if(left>0)tm.textContent=--left},1000)}
+var A=$('area');A.innerHTML='';var o=(S.ofat||'|').split('|'),c=add(A,'tbl');
+add(c,'',{open:'Kartani oching',turn:S.turn===S.me?'Sizning navbatingiz':(S.players[S.turn]||{}).name+' gapiryapti',talk:'Umumiy muhokama',vote:S.voted?'Ovoz berildi':'Rasmni bosib ovoz bering',result:S.out+' chiqarildi',end:'O‘yin tugadi'}[S.phase]).style.fontWeight=700;
+add(c,'',o[0]);add(c,'','Joy: '+S.places);
+var n=S.players.length;S.players.forEach(function(p,i){var a=Math.PI/2+2*Math.PI*((i-S.me+n)%n)/n,s=add(A,'st'+(i===S.me?' me':'')+(p.in?'':' dead')+(S.turn===i?' now':''));s.style.left=50+40*Math.cos(a)+'%';s.style.top=50+41*Math.sin(a)+'%';add(s,'av').style.backgroundImage=pic(p,i);var nm=document.createElement('span');nm.textContent=i===S.me?'Siz':p.name;s.appendChild(nm);if(p.open.length){var e=document.createElement('em');e.textContent=p.open.length;s.appendChild(e)}s.onclick=function(){info(i)}});
+var ac=$('acts');ac.innerHTML='';ac.appendChild($('mic'));
+if(S.phase==='vote'&&me.in&&!S.used&&!S.voted)add(ac,'',S.special,function(){send({t:'special'})});
+add(ac,'',S.phase==='end'?'Yana o‘ynash':'Chiqish',function(){ws.onclose=null;ws.close();stopVoice();S=null;home()});
+$('chat').hidden=!(me.in&&(S.phase==='talk'||(S.phase==='turn'&&S.turn===S.me)));
+var hand=$('hand');hand.innerHTML='';Object.keys(S.cards).forEach(function(k){var v=S.cards[k],shown=S.opened.indexOf(k)>=0,can=S.phase==='open'&&me.in&&!shown&&(S.round>1||k==='Kasb');
+var b=add(hand,can?'can':shown?'off':'','',function(){if(can)return send({t:'card',k:k});var d=sheet(k);add(d,'c',v);if(k==='Kasb')add(d,'c',INFO[v][1])});b.innerHTML=art(k,v);add(b,'',(shown?'✓ ':'')+k)})};
 home();
 </script></body></html>`;
 
