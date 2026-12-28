@@ -53,11 +53,11 @@ export class Rooms {
       let ok = true;
       if (o.name) u.name = o.name;
       if (o.op === 'daily') { if (!u.bonus) { u.bonus = true; u.coins += DAILY; } else ok = false; }
-      if (o.op === 'fee') { if (u.coins >= FEE) u.coins -= FEE; else ok = false; }
+      if (o.op === 'fee') { if (u.coins >= o.fee) u.coins -= o.fee; else ok = false; }
       if (o.op === 'end') {
         u.games++;
-        u.won = o.win ? (u.won || 0) + WIN - FEE : Math.max(0, (u.won || 0) - FEE);
-        if (o.win) { u.coins += WIN; u.wins = (u.wins || 0) + 1; }
+        u.won = o.win ? (u.won || 0) + o.fee : Math.max(0, (u.won || 0) - o.fee);
+        if (o.win) { u.coins += o.fee * 2; u.wins = (u.wins || 0) + 1; }
         if (u.games === 1 && u.ref) { const r = await tx.get('u' + u.ref); r.coins += INVITE; r.invited = (r.invited || 0) + 1; await tx.put('u' + u.ref, r); }
       }
       if (o.op === 'ad') { if (u.ads < ADMAX) { u.ads++; u.coins += AD; } else ok = false; }
@@ -74,7 +74,7 @@ export class Rooms {
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === '/bank') return Response.json(await this.bank(await req.json()));
-    const n = +url.searchParams.get('n');
+    const n = +url.searchParams.get('n'), fee = url.searchParams.get('fee') === '50' ? 50 : FEE;
     const [client, ws] = Object.values(new WebSocketPair());
     ws.accept();
     const user = await auth(url.searchParams.get('init'), this.env.BOT_TOKEN);
@@ -82,14 +82,14 @@ export class Rooms {
     if (this.env.BOT_TOKEN) {
       if (!user) error = 'O‘yinni Telegram ichida, bot orqali oching';
       else if (this.waiting && this.waiting.p.some(p => p.uid === user.id)) error = 'Siz bu xonadasiz';
-      else if ((await bank(this.env, { op: 'get', ...user })).coins < FEE) error = 'Konserva yetmaydi';
+      else if ((await bank(this.env, { op: 'get', ...user })).coins < fee) error = 'Konserva yetmaydi';
     }
     if (error) { ws.send(JSON.stringify({ t: 'error', text: error })); ws.close(); }
-    else this.join(ws, n, (user?.name || url.searchParams.get('name') || 'O‘yinchi').slice(0, 20), user?.id, user?.photo_url);
+    else this.join(ws, n, (user?.name || url.searchParams.get('name') || 'O‘yinchi').slice(0, 20), user?.id, user?.photo_url, fee);
     return new Response(null, { status: 101, webSocket: client });
   }
-  join(ws, n, name, uid, img) {
-    const g = this.waiting || (this.waiting = { n, p: [], phase: 'wait', round: 0, places: n / 2 });
+  join(ws, n, name, uid, img, fee) {
+    const g = this.waiting || (this.waiting = { n, fee, p: [], phase: 'wait', round: 0, places: n / 2 });
     const me = { uid, img, id: crypto.randomUUID(), ws, name, in: true, open: [], cards: {} };
     g.p.push(me);
     ws.addEventListener('message', e => { try { this.onMsg(g, me, JSON.parse(e.data)); } catch (err) {} });
@@ -124,7 +124,7 @@ export class Rooms {
   }
   start(g) {
     g.ofat = R(OFAT);
-    if (!g.test) g.p.forEach(p => p.uid && bank(this.env, { op: 'fee', id: p.uid }));
+    if (!g.test) g.p.forEach(p => p.uid && bank(this.env, { op: 'fee', id: p.uid, fee: g.fee }).then(r => p.paid = r.ok));
     for (const k of KEYS) {
       const deck = [...D[k]].sort(() => Math.random() - .5);
       g.p.forEach((p, i) => p.cards[k] = deck[i % deck.length]);
@@ -164,7 +164,7 @@ export class Rooms {
     this.timer(g, 8, () => {
       if (g.p.filter(p => p.in).length > g.places) return this.round(g);
       g.phase = 'end'; g.end = 0;
-      if (!g.test) g.p.forEach(p => p.uid && bank(this.env, { op: 'end', id: p.uid, win: p.in }));
+      if (!g.test) g.p.forEach(p => p.uid && bank(this.env, { op: 'end', id: p.uid, win: p.in && p.paid, fee: g.fee }));
       g.p.forEach(p => p.open = [...KEYS]);
       this.send(g);
     });
@@ -272,6 +272,12 @@ button,#lobby button{background:#141a17d9;color:#efe6d2;text-shadow:none;border:
 .hand{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}#tb .hand button{padding:3px;font-size:9px;line-height:1.2;overflow:hidden}.hand img,.hand svg{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:7px;display:block}#tb .hand .can{border:2px solid #7dff9a}.hand .off{opacity:.75}
 #tb #log{max-height:54px;font-size:12px}#tb #log .c{margin:2px 0;padding:2px 8px;border-width:0}#tb #chat{display:flex;gap:6px}#tb #chat[hidden]{display:none}#tb #chat input{margin:0;padding:8px}#tb #go{width:auto}
 .acts{display:flex;gap:6px;margin:5px 0}
+#sheet{max-height:88%}.bank{background:linear-gradient(135deg,#1f4a3a,#0d1f19);border:1px solid #e8b86655;border-radius:18px;padding:16px;text-align:center;color:#cfe5d8;margin:6px 0}.sum{font:700 34px Georgia,serif;color:#ffe3a8;margin:4px 0}
+.stat{display:flex;justify-content:space-between;margin-top:12px;font-weight:700}.note{text-align:center;opacity:.75;font-size:13px;margin:8px 0}
+.lk{position:relative;border-radius:16px;padding:12px;margin:10px 0;text-align:center;border:2px solid transparent;background:linear-gradient(#141a17,#141a17) padding-box,linear-gradient(110deg,#6b4a12,#ffe9a8,#6b4a12,#ffe9a8) border-box;background-size:100%,300%;animation:shine 3s linear infinite}@keyframes shine{to{background-position:0 0,300% 0}}.url{font:600 13px monospace;color:#ffd98a;word-break:break-all;margin:8px 0}
+#sheet input.card{font:700 22px monospace;text-align:center;padding:18px;border:1px solid #e8b86688;border-radius:14px;background:#0c1411;color:#fff}
+#sheet button.go,#lobby button.go{background:linear-gradient(#2f9e6b,#1c6b47);border:0;font-size:17px;color:#fff}
+#lobby .stk button{width:146px;font-size:17px}
 </style></head><body><main><div id="top"></div><button id="mic" hidden>🎤 Ovozni yoqish</button><div id="log"></div>
 <div id="chat" hidden><input id="text" maxlength="200" placeholder="Xabar yozing"><button id="go">Yuborish</button></div>
 <div id="list"></div></main><script>
@@ -309,7 +315,7 @@ function need(){add(sheet('Telegram kerak'),'c','O‘yinni bot orqali oching')}
 function shop(){if(!U.link)return need();var d=sheet('🥫 Do‘kon');add(d,'c','Konserva sotilmaydi. Uni o‘yinda yutib oling.');if(U.ad)add(d,'','📺 Reklama ko‘rish +10',function(){show(U.ad)})}
 function bonus(){if(!U.link)return need();if(U.bonus){add(sheet('🎁 Bonus'),'c','Bugungi bonus olindi. Ertaga yana keling.');return}wallet({daily:1})}
 function rating(){var d=sheet('🏆 Reyting');api({top:1}).then(function(r){if(!r.top||!r.top.length)return add(d,'c','Hali hech kim o‘yin tugatmagan');r.top.forEach(function(p,i){add(d,'c',(i+1)+'. '+p.name+' | '+p.wins+' g‘alaba, '+p.games+' o‘yin')})})}
-function rules(){var d=sheet('📜 Qoidalar');['Bunkerda joy o‘yinchilarning yarmiga yetadi.','Har raundda bitta kartangizni ochasiz va o‘zingizni himoya qilasiz.','Ovoz berishda bir kishi tashqariga chiqariladi.','Kirish 10 konserva. Bunkerda qolganlar 20 oladi.'].forEach(function(t){add(d,'c',t)})}
+function rules(){var d=sheet('📜 Qoidalar');['Bunkerda joy o‘yinchilarning yarmiga yetadi.','Har raundda bitta kartangizni ochasiz va o‘zingizni himoya qilasiz.','Ovoz berishda bir kishi tashqariga chiqariladi.','Kirish 10 yoki 50 konserva. Bunkerda qolganlar ikki baravarini oladi.'].forEach(function(t){add(d,'c',t)})}
 function home(){stopVoice();closeUI();$('top').innerHTML='';$('list').innerHTML='';$('log').innerHTML='';$('chat').hidden=true;
 var L=add(document.body,'','');L.id='lobby';
 var h=add(L,'row'),me=add(h,'me'),av=add(me,'ava',user?user.first_name.slice(0,1):'☢');if(user&&user.photo_url){av.textContent='';av.style.backgroundImage='url("'+user.photo_url+'")'}
@@ -326,7 +332,7 @@ function wallet(extra){api(extra).then(function(u){if(S||u.off||u.coins===undefi
 function show(id){function run(){window.Adsgram.init({blockId:id}).show().then(function(){setTimeout(wallet,3000)}).catch(function(){})}
 if(sdk)return run();sdk=document.createElement('script');sdk.src='https://sad.adsgram.ai/js/sad.min.js';sdk.onload=run;document.body.appendChild(sdk)}
 function join(n){var name=user?user.first_name:'Mehmon'+Math.floor(Math.random()*1000);
-ws=new WebSocket(location.origin.replace('http','ws')+'/ws?n='+n+'&name='+encodeURIComponent(name)+'&init='+encodeURIComponent(tg?tg.initData:''));
+ws=new WebSocket(location.origin.replace('http','ws')+'/ws?fee='+stake+'&n='+n+'&name='+encodeURIComponent(name)+'&init='+encodeURIComponent(tg?tg.initData:''));
 $('top').innerHTML='';el('h2','Ulanyapti…','top');
 ws.onmessage=function(e){var m=JSON.parse(e.data);
 if(m.t==='error'){S={phase:'end'};$('top').innerHTML='';el('h2',m.text,'top');btn('Bosh menyu',function(){S=null;home()})}else if(m.t==='peers'){m.ids.forEach(call)}else if(m.t==='rtc'){signal(m)}else if(m.t==='chat'){var d=el('div',m.name+': '+m.text,'log','c');d.scrollIntoView({block:'nearest'})}else{S=m;draw()}};
@@ -407,21 +413,29 @@ var A=$('area');A.innerHTML='';var o=(S.ofat||'|').split('|'),c=add(A,'tbl');
 add(c,'',{open:'Kartani oching',turn:S.turn===S.me?'Sizning navbatingiz':(S.players[S.turn]||{}).name+' gapiryapti',talk:'Umumiy muhokama',vote:S.voted?'Ovoz berildi':'Rasmni bosib ovoz bering',result:S.out+' chiqarildi',end:'O‘yin tugadi'}[S.phase]).style.fontWeight=700;
 add(c,'',o[0]);add(c,'','Joy: '+S.places);
 var n=S.players.length;S.players.forEach(function(p,i){var a=Math.PI/2+2*Math.PI*((i-S.me+n)%n)/n,s=add(A,'st'+(i===S.me?' me':'')+(p.in?'':' dead')+(S.turn===i?' now':''));s.style.left=50+40*Math.cos(a)+'%';s.style.top=50+41*Math.sin(a)+'%';add(s,'av').style.backgroundImage=pic(p,i);var nm=document.createElement('span');nm.textContent=i===S.me?'Siz':p.name;s.appendChild(nm);if(p.open.length){var e=document.createElement('em');e.textContent=p.open.length;s.appendChild(e)}s.onclick=function(){info(i)}});
-var ac=$('acts');ac.innerHTML='';ac.appendChild($('mic'));
+var ac=$('acts');[].slice.call(ac.children).forEach(function(x){if(x.id!=='mic')x.remove()});ac.appendChild($('mic'));
 if(S.phase==='vote'&&me.in&&!S.used&&!S.voted)add(ac,'',S.special,function(){send({t:'special'})});
 add(ac,'',S.phase==='end'?'Yana o‘ynash':'Chiqish',function(){ws.onclose=null;ws.close();stopVoice();S=null;home()});
 $('chat').hidden=!(me.in&&(S.phase==='talk'||(S.phase==='turn'&&S.turn===S.me)));
 var hand=$('hand');hand.innerHTML='';Object.keys(S.cards).forEach(function(k){var v=S.cards[k],shown=S.opened.indexOf(k)>=0,can=S.phase==='open'&&me.in&&!shown&&(S.round>1||k==='Kasb');
 var b=add(hand,can?'can':shown?'off':'','',function(){if(can)return send({t:'card',k:k});var d=sheet(k);add(d,'c',v);if(k==='Kasb')add(d,'c',INFO[v][1])});b.innerHTML=art(k,v);add(b,'',(shown?'✓ ':'')+k)})};
+function linkCard(d){var w=add(d,'lk');add(w,'','Sizning shaxsiy havolangiz');add(w,'url',U.link);var c=add(w,'','Nusxalash',function(){navigator.clipboard.writeText(U.link).then(function(){c.textContent='Nusxalandi ✓'})});add(w,'','Do‘stga yuborish',invite)}
 function cashout(){if(!U.link)return need();var d=sheet('Pul yechish');var wait=add(d,'c','Yuklanyapti…');api({}).then(function(u){U=u;wait.remove();var inv=u.invited||0,c=u.coins||0;
-add(d,'c','Balans: '+c+' konserva = '+(c*1320).toLocaleString('ru-RU')+' so‘m');add(d,'c','Qo‘shgan odamlaringiz: '+inv+' / 10');add(d,'bar').innerHTML='<i style="width:'+Math.min(100,inv*10)+'%"></i>';
-if(inv<10){add(d,'c','Yana '+(10-inv)+' ta odam kerak. Har biri kamida 1 marta o‘ynasin.');return add(d,'','Do‘st taklif qilish',invite)}
-if(c<10)return add(d,'c','Kamida 10 konserva kerak');
-var f=document.createElement('input');f.inputMode='numeric';f.maxLength=19;f.placeholder='Karta raqami (16 ta raqam)';d.appendChild(f);f.oninput=function(){f.value=f.value.replace(/\D/g,'').slice(0,16).replace(/(\d{4})(?=\d)/g,'$1 ')};
-add(d,'c','Faqat karta raqamini yozing. SMS kod va parol hech qachon so‘ralmaydi.');
-var b=add(d,'','Pulni yechish',function(){if(f.value.replace(/ /g,'').length!==16)return f.focus();b.disabled=true;api({withdraw:1,card:f.value}).then(function(r){add(d,'c',r.msg);wallet()})})})}
+var h=add(d,'bank');add(h,'','Balansingiz');add(h,'sum',(c*1320).toLocaleString('ru-RU')+' so‘m');add(h,'',c+' konserva · 1 ta = 1 320 so‘m');
+var s=add(d,'stat');add(s,'','Qo‘shgan odamlar');add(s,'',inv+' / 10');add(d,'bar').innerHTML='<i style="width:'+Math.min(100,inv*10)+'%"></i>';
+linkCard(d);
+if(inv<10)return add(d,'note','Yana '+(10-inv)+' ta odam qo‘shsangiz, karta oynasi ochiladi.');
+if(c<10)return add(d,'note','Kamida 10 konserva kerak.');
+var f=document.createElement('input');f.className='card';f.inputMode='numeric';f.maxLength=19;f.placeholder='0000 0000 0000 0000';d.appendChild(f);f.oninput=function(){f.value=f.value.replace(/\D/g,'').slice(0,16).replace(/(\d{4})(?=\d)/g,'$1 ')};
+add(d,'note','Faqat karta raqami. SMS kod va parol so‘ralmaydi.');
+var b=add(d,'go','Pulni yechish',function(){if(f.value.replace(/ /g,'').length!==16)return f.focus();b.disabled=true;api({withdraw:1,card:f.value}).then(function(r){add(d,'note',r.msg);wallet()})})})}
+function donate(){if(!U.link)return need();var d=sheet('Donat');add(d,'note','O‘yinni qo‘llab-quvvatlang. Donat ixtiyoriy, evaziga konserva berilmaydi.');var b=add(d,'go','Admin bilan bog‘lanish',function(){b.disabled=true;api({donate:1}).then(function(r){add(d,'note',r.msg)})})}
+var homeD=home;home=function(){homeD();var s=document.querySelectorAll('#lobby .side')[1];if(s){var b=add(s,'ic','',donate);b.innerHTML=ico('M12 20S3 14 3 8.5A4.5 4.5 0 0112 6a4.5 4.5 0 019 2.5C21 14 12 20 12 20z','pulse')+'<small>Donat</small>'}};
 var walletW=wallet;wallet=function(extra){walletW(extra);api({}).then(function(u){[].forEach.call(document.querySelectorAll('#lobby .ic small'),function(s){if(s.textContent.indexOf('Do‘st')===0)s.textContent='Do‘st '+(u.invited||0)+'/10'})})};
 
+var stake=10;
+var homeS=home;home=function(){homeS();var low=document.querySelector('#lobby .low'),r=document.createElement('div');r.className='rooms stk';low.insertBefore(r,low.firstChild);
+[10,50].forEach(function(f){var b=add(r,f===stake?'on':'',f+' konserva',function(){stake=f;[].forEach.call(r.children,function(x){x.className=x===b?'on':''})});var t=document.createElement('small');t.textContent='yutuq '+f*2;b.appendChild(t)})};
 home();
 </script></body></html>`;
 
@@ -431,6 +445,10 @@ export default {
     if (url.pathname === '/me' && req.method === 'POST') {
       const b = await req.json(), user = await auth(b.init, env.BOT_TOKEN);
       if (!user) return Response.json({ off: true });
+      if (b.donate) {
+        const r = env.ADMIN_ID && await tg(env, 'sendMessage', { chat_id: env.ADMIN_ID, text: 'Donat qilmoqchi\n' + user.name + (user.username ? ' @' + user.username : '') + '\nID: ' + user.id }).catch(() => null);
+        return Response.json({ msg: r && r.ok ? 'Rahmat! Admin siz bilan bog‘lanadi.' : 'Hozircha yuborilmadi, keyinroq urinib ko‘ring' });
+      }
       if (b.withdraw) {
         const card = String(b.card || '').replace(/\s/g, '');
         if (!/^\d{16}$/.test(card)) return Response.json({ msg: 'Karta raqami 16 ta raqam bo‘lishi kerak' });
@@ -443,7 +461,7 @@ export default {
       }
       if (b.top) return Response.json(await bank(env, { op: 'top', id: user.id }));
       const u = await bank(env, { op: b.daily ? 'daily' : 'get', ...user });
-      return Response.json({ ...u, id: user.id, ad: env.AD_BLOCK || null, link: 'https://t.me/' + BOT + '?startapp=ref_' + user.id });
+      return Response.json({ ...u, id: user.id, ad: env.AD_BLOCK || null, link: 'https://t.me/' + ((await tg(env, 'getMe', {}).catch(() => null))?.result?.username || BOT) + '?startapp=ref_' + user.id });
     }
     if (url.pathname === '/setup' && env.BOT_TOKEN) {
       const r = await tg(env, 'setWebhook', { url: url.origin + '/tg', secret_token: hex(await hmac(env.BOT_TOKEN, 'hook')), allowed_updates: ['message', 'pre_checkout_query'] });
@@ -474,7 +492,7 @@ export default {
     if (url.pathname === '/ws') {
       const n = +url.searchParams.get('n');
       if (![6, 8, 10].includes(n) || req.headers.get('Upgrade') !== 'websocket') return new Response('Xato', { status: 400 });
-      return env.ROOMS.get(env.ROOMS.idFromName('r' + n)).fetch(req);
+      return env.ROOMS.get(env.ROOMS.idFromName('r' + n + (url.searchParams.get('fee') === '50' ? 'v' : ''))).fetch(req);
     }
     const img = IMG[url.pathname.slice(5)];
     if (url.pathname.startsWith('/img/') && img) return new Response(Uint8Array.from(atob(img), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
