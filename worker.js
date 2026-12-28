@@ -139,8 +139,18 @@ export class Rooms {
     clearTimeout(g.timer);
     g.end = Date.now() + sec * 1000;
     g.next = next;
-    g.timer = setTimeout(next, sec * 1000);
+    g.timer = setTimeout(() => this.run(g), sec * 1000);
     this.send(g);
+  }
+  // navbatdagi bosqichga o'tish
+  run(g) {
+    clearTimeout(g.timer);
+    try { g.next(); } catch (err) { console.error(err); }
+  }
+  // telefon so'rasa: vaqt o'tib ketgan bo'lsa o'yinni oldinga suramiz, aks holda holatni qayta yuboramiz
+  sync(g) {
+    if (g.phase !== 'wait' && g.phase !== 'end' && Date.now() > g.end + 1000) this.run(g);
+    else this.send(g);
   }
   deal(g) {
     const n = g.p.length;
@@ -253,6 +263,7 @@ export class Rooms {
   }
   onMsg(g, me, m) {
     const i = g.p.indexOf(me);
+    if (m.t === 'sync') return this.sync(g);
     if (m.t === 'special') return this.special(g, me, m.to);
     if (m.t === 'voice') {
       me.voice = true;
@@ -380,6 +391,7 @@ var JOBS={
 var KEYS=['Kasb', 'Biologiya', 'Sog‘liq', 'Faktlar', 'Xobbi', 'Bagaj'];
 var CAT={'Sog‘liq':'c_sog',Faktlar:'c_fakt',Xobbi:'c_xobbi',Bagaj:'c_bagaj'};
 var SP={'Immunitet':'Ovoz berish paytida ishlating: shu raundda sizni chiqarib bo‘lmaydi.','Ikki ovoz':'Ovoz berishdan oldin ishlating: ovozingiz 2 ta hisoblanadi.','Josus':'Bir o‘yinchining yopiq kartalaridan birini faqat siz ko‘rasiz.','Almashuv':'Bagajingizni tanlagan o‘yinchiniki bilan almashtirasiz.','Davolash':'Sog‘liq kartangiz “Mutlaqo sog‘lom” bo‘ladi.'};
+var deadline=0,asked=0;
 var user=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user,U={},S=null,ws=null,room=6,stake=10,clock,mic=null,peers={},seen='',logs=[];
 
 function $(id){return document.getElementById(id)}
@@ -486,6 +498,12 @@ async function signal(m){if(!mic)return;var p=m.sdp.type==='offer'?peer(m.from):
 function stopVoice(){Object.values(peers).forEach(function(p){p.close();if(p.audio)p.audio.remove()});peers={};if(mic)mic.getTracks().forEach(function(t){t.stop()});mic=null}
 async function voice(){if(mic)return;try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});setMic();send({t:'voice'})}catch(e){var b=$('mic');if(b)b.textContent='Mikrofonga ruxsat yo‘q'}}
 
+/* vaqt: haqiqiy soat bo'yicha sanaladi; server jim qolsa qayta so'raladi */
+function tick(tm){var now=Date.now();tm.textContent=Math.max(0,Math.ceil((deadline-now)/1000));
+if(now>deadline+20000){close();message('Aloqa uzildi')}
+else if(now>deadline+3000&&now-asked>4000){asked=now;send({t:'sync'})}}
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&S&&S.phase!=='end')send({t:'sync'})});
+
 /* oyin */
 function draw(){
 if(tg&&tg.enableClosingConfirmation)tg[S.phase!=='end'&&S.phase!=='wait'?'enableClosingConfirmation':'disableClosingConfirmation']();
@@ -497,8 +515,8 @@ var ch=add(t,'chat');ch.id='chat';var inp=add(ch,'',undefined,null,'input');inp.
 add(t,'hint').id='hint';add(t,'acts').id='acts';add(t,'hand').id='hand';paintLog()}
 var sh=$('sheet');if(fresh&&sh&&!sh.dataset.keep)sh.remove();
 var me=S.players[S.me];
-var h=$('hd');h.innerHTML='';var info=add(h,'info');add(info,'',S.phase==='intro'?'Tanishuv':S.round+'-raund',null,'b');add(info,'',S.phase==='intro'?'Hammaning kasbi ochiq':S.event.split('|')[0],null,'small');
-var tm=add(h,'tm',String(S.left||'–'));if(S.left){var left=S.left;clock=setInterval(function(){if(left>0)tm.textContent=--left},1000)}
+var h=$('hd');h.innerHTML='';var info=add(h,'info');add(info,'',S.phase==='intro'?'Tanishuv':S.round+'-raund',null,'b');add(info,'',S.phase==='intro'?'Hammaning kasbi ochiq':(S.event||'').split('|')[0],null,'small');
+var tm=add(h,'tm','–');if(S.phase!=='end'){deadline=Date.now()+S.left*1000;asked=0;tick(tm);clock=setInterval(function(){tick(tm)},500)}
 var A=$('area');A.innerHTML='';var stage=add(A,'stage'),c=add(stage,'tbl'),o=S.ofat.split('|');
 add(c,'',{intro:'Tanishing',open:'Kartani oching',turn:S.turn===S.me?'Sizning navbatingiz':(S.players[S.turn]||{}).name+' gapiryapti',talk:'Umumiy muhokama',vote:!me.in?'Ovoz berilmoqda':S.voted?'Ovoz berildi':'Rasmni bosib ovoz bering',result:S.out+' chiqarildi',end:'O‘yin tugadi'}[S.phase]).style.fontWeight=800;
 add(c,'','🔥 '+o[0]);add(c,'','Joy: '+S.places);
